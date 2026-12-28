@@ -1,47 +1,78 @@
-# LibraryF - Implementazione di Coda Thread-Safe
+# LibraryF: coda thread-safe in C
 
-LibraryF è una libreria C che fornisce un'implementazione di coda thread-safe con supporto per diverse politiche di scheduling.
+*Thread-safe queue library in C11 (pthreads) with FIFO, LIFO and priority scheduling. The priority policy uses aging to prevent starvation. University project for Real-Time Embedded Systems.*
 
-## Caratteristiche
+Libreria statica in C11 che permette a più thread di condividere una coda. La politica di scheduling si sceglie all'inizializzazione. Progetto universitario per Real-Time Embedded Systems.
 
-- Operazioni di coda thread-safe
-- Supporto per politiche di scheduling FIFO, LIFO e a Priorità
-- Meccanismo di invecchiamento delle priorità per lo scheduling a Priorità
-- Suite di test completa
+## Politiche di scheduling
 
-## File
+| Politica | Quale elemento esce per primo |
+|---|---|
+| `FIFO` | Il primo inserito |
+| `LIFO` | L'ultimo inserito |
+| `PRIORITY` | Quello con la priorità più alta (massimo 10) |
 
-- `CMakeLists.txt`: File di configurazione CMake
-- `include/libraryF.h`: Header principale della libreria
-- `include/queue.h`: Interfaccia della coda
-- `include/scheduling_policy.h`: Definizioni delle politiche di scheduling
-- `include/thread_safety.h`: Utilità per la sicurezza dei thread
-- `src/queue.c`: Implementazione della coda
-- `src/scheduling_policy.c`: Implementazione delle politiche di scheduling
-- `src/thread_safety.c`: Implementazione della sicurezza dei thread
-- `tests/queue_test_threads.c`: Test multi-thread della coda
+Con `PRIORITY` un elemento poco importante rischierebbe di non uscire mai. Per evitarlo, un thread dedicato fa invecchiare gli elementi in attesa: a ogni ciclo, circa 1 ms, l'età sale di 1. Arrivata a 10 torna a zero e la priorità aumenta di 1.
 
-## Compilazione del Progetto
+## Compilazione
 
-Per le istruzioni dettagliate sulla compilazione del progetto, si prega di consultare il file [building.md](building.md).
-
-
-## Esecuzione dei Test
-
-Dopo la compilazione, puoi eseguire il test della coda:
+Servono CMake 3.10 o superiore, un compilatore C11 e pthread.
 
 ```bash
-./queue_test
+cmake -S . -B build
+cmake --build build
 ```
 
-## Utilizzo
+Su Windows con MinGW aggiungi `-G "MinGW Makefiles"` al primo comando. Altri dettagli in [building.md](building.md).
 
-Per utilizzare la libreria nel tuo progetto, includi l'header principale:
+## Uso
 
 ```c
+#include <stdio.h>
 #include "libraryF.h"
+
+int main(void) {
+    Queue q;
+    int a = 1, b = 2;
+
+    queue_init(&q, FIFO);
+    queue_push(&q, &a, 0);         // la priorità conta solo con PRIORITY
+    queue_push(&q, &b, 0);
+
+    int* primo = queue_pull(&q);   // a: è entrato per primo
+    printf("%d\n", *primo);
+
+    queue_destroy(&q);
+    return 0;
+}
 ```
 
-## Conclusione
-Questo README fornisce una panoramica del tuo progetto, elenca i file principali, spiega come compilare e testare la libreria e fornisce un breve esempio di utilizzo. Puoi personalizzarlo ulteriormente aggiungendo istruzioni d'uso più dettagliate, documentazione API o qualsiasi altra informazione rilevante sul tuo progetto.
+| Funzione | Cosa fa |
+|---|---|
+| `queue_init` | Inizializza la coda con la politica scelta |
+| `queue_push` | Inserisce un elemento con la sua priorità |
+| `queue_pull` | Estrae un elemento, oppure restituisce `NULL` se la coda è vuota |
+| `queue_to_array` | Copia lo stato della coda in un array, che va liberato con `free` |
+| `print_queue_state` | Stampa il contenuto della coda |
+| `queue_destroy` | Libera gli elementi rimasti nella coda |
 
+La coda conserva puntatori: la memoria dei dati resta a carico di chi la usa. Le stampe di debug, comprese quelle dell'aging, presuppongono che i dati siano `int`.
+
+## Test
+
+`queue_test` chiede quale politica usare, poi avvia 5 thread che eseguono 7 inserimenti ciascuno, alternati a estrazioni, e stampa lo stato della coda a ogni passo.
+
+```bash
+./build/queue_test
+```
+
+## Struttura
+
+| Percorso | Contenuto |
+|---|---|
+| `include/libraryF.h` | L'header da includere |
+| `src/queue.c` | Coda e thread di aging |
+| `src/scheduling_policy.c` | Inserimento ed estrazione per ogni politica |
+| `src/thread_safety.c` | Mutex |
+| `tests/queue_test_threads.c` | Test con più thread |
+| `presentation.pptx` | Presentazione del progetto |
