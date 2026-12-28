@@ -41,14 +41,16 @@ void queue_init(Queue* q, SchedulingPolicy policy) {
     q->policy = policy;
     //Mutex che protegge le operazioni di base della coda (push, pull)
     thread_safety_init(&q->ts);  
-    if (policy == PRIORITY){
-        pthread_create(&q->aging_thread, NULL, aging_thread_function, q);
-    }
 
     //Mutex + condition che gestiscono specificatamente l'aggiornamento delle priorità
     pthread_mutex_init(&q->update_mutex, NULL);
     pthread_cond_init(&q->update_cond, NULL);
-    q->should_terminate = 0;   
+    q->should_terminate = 0;
+
+    //Il thread di aging parte per ultimo, quando tutto ciò che usa è inizializzato
+    if (policy == PRIORITY){
+        pthread_create(&q->aging_thread, NULL, aging_thread_function, q);
+    }
 }
 
 void queue_destroy(Queue* q) {
@@ -57,9 +59,10 @@ void queue_destroy(Queue* q) {
     if (q->policy == PRIORITY){
         thread_safety_lock(&q->ts);
         q->should_terminate = 1;
-        pthread_cancel(q->aging_thread);
-        pthread_join(q->aging_thread, NULL);
         thread_safety_unlock(&q->ts);
+        /* Il join va fatto a mutex libero: il thread di aging ne ha bisogno
+        per leggere should_terminate e terminare */
+        pthread_join(q->aging_thread, NULL);
     }
 
     while (current != NULL) {
@@ -70,6 +73,8 @@ void queue_destroy(Queue* q) {
     q->head = NULL;
     q->tail = NULL;
     q->size = 0;
+    pthread_cond_destroy(&q->update_cond);
+    pthread_mutex_destroy(&q->update_mutex);
     thread_safety_destroy(&q->ts);
 }
 
@@ -108,6 +113,7 @@ void* aging_thread_function(void* arg) {
         thread_safety_lock(&q->ts);
 
     }
+    thread_safety_unlock(&q->ts);
     return NULL;
 }
 
